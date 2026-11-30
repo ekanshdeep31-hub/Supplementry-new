@@ -20,8 +20,6 @@ export interface FoodEntry {
 
 export type DietaryAssessmentState = Record<MealType, FoodEntry[]>;
 
-export const MAX_FOOD_ENTRIES_PER_MEAL = 12;
-
 export interface MealSectionMeta {
   key: MealType;
   number: number;
