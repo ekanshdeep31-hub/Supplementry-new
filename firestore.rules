@@ -1,0 +1,204 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() > 0
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidProfile(profile) {
+      return profile is map
+        && profile.keys().hasAll([
+          'name',
+          'age',
+          'dietPreference',
+          'heightCm',
+          'weightKg',
+          'activityLevel',
+          'sexReference'
+        ])
+        && profile.keys().hasOnly([
+          'name',
+          'age',
+          'dietPreference',
+          'heightCm',
+          'weightKg',
+          'activityLevel',
+          'sexReference'
+        ])
+        && profile.name is string
+        && profile.name.size() <= 100
+        && profile.age is string
+        && profile.age.size() <= 10
+        && profile.dietPreference is string
+        && profile.dietPreference in ['', 'Vegetarian', 'Non-vegetarian', 'Eggetarian', 'Vegan']
+        && profile.heightCm is string
+        && profile.heightCm.size() <= 10
+        && profile.weightKg is string
+        && profile.weightKg.size() <= 10
+        && profile.activityLevel is string
+        && profile.activityLevel in ['', 'Sedentary', 'Lightly active', 'Moderately active', 'Very active']
+        && profile.sexReference is string
+        && profile.sexReference in ['', 'Male', 'Female', 'Prefer not to say'];
+    }
+
+    function isValidMealType(mealType) {
+      return mealType is string
+        && mealType in ['breakfast', 'lunch', 'eveningSnacks', 'dinner'];
+    }
+
+    function isValidFoodEntry(entry) {
+      return entry is map
+        && entry.keys().hasOnly(['id', 'name', 'portion', 'isCustom'])
+        && entry.id is string
+        && entry.id.matches('^.{1,128}$')
+        && entry.name is string
+        && entry.name.matches('^.{1,80}$')
+        && entry.portion is string
+        && entry.portion.matches('^(1 (small bowl|medium bowl|large bowl|cup|glass|medium piece)|2 pieces)$')
+        && (!('isCustom' in entry) || entry.isCustom is bool);
+    }
+
+    function isValidMealList(items) {
+      return items is list
+        && items.size() <= 12
+        && (items.size() == 0 || (
+          isValidFoodEntry(items[0])
+          && (items.size() < 2 || isValidFoodEntry(items[1]))
+          && (items.size() < 3 || isValidFoodEntry(items[2]))
+          && (items.size() < 4 || isValidFoodEntry(items[3]))
+          && (items.size() < 5 || isValidFoodEntry(items[4]))
+          && (items.size() < 6 || isValidFoodEntry(items[5]))
+          && (items.size() < 7 || isValidFoodEntry(items[6]))
+          && (items.size() < 8 || isValidFoodEntry(items[7]))
+          && (items.size() < 9 || isValidFoodEntry(items[8]))
+          && (items.size() < 10 || isValidFoodEntry(items[9]))
+          && (items.size() < 11 || isValidFoodEntry(items[10]))
+          && (items.size() < 12 || isValidFoodEntry(items[11]))
+        ));
+    }
+
+    function isValidProductId(id) {
+      return id is string
+        && id.size() > 0
+        && id.size() <= 64
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidComparedIds(ids) {
+      return ids is list
+        && ids.size() <= 3
+        && (ids.size() == 0 || isValidProductId(ids[0]))
+        && (ids.size() < 2 || isValidProductId(ids[1]))
+        && (ids.size() < 3 || isValidProductId(ids[2]));
+    }
+
+    function isValidUserAccountDocument(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'profile',
+          'isProfileCompleted',
+          'isDietaryCompleted',
+          'comparedProductIds',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'profile',
+          'isProfileCompleted',
+          'isDietaryCompleted',
+          'comparedProductIds',
+          'updatedAt',
+          'dietary'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidProfile(data.profile)
+        && data.isProfileCompleted is bool
+        && data.isDietaryCompleted is bool
+        && isValidComparedIds(data.comparedProductIds)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidMealDocument(data, userId, mealType) {
+      return data.keys().hasAll([
+          'uid',
+          'mealType',
+          'items',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'mealType',
+          'items',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.mealType is string
+        && data.mealType == mealType
+        && isValidMealType(data.mealType)
+        && isValidMealList(data.items)
+        && data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccountDocument(incoming(), userId)
+        && !('dietary' in incoming());
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccountDocument(incoming(), userId)
+        && (!('uid' in existing()) || incoming().uid == existing().uid)
+        && (!('dietary' in incoming()) || ('dietary' in existing() && incoming().dietary == existing().dietary));
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /meals/{mealType} {
+        allow get: if isValidId(userId) && isValidMealType(mealType) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidMealType(mealType)
+          && isOwner(userId)
+          && isValidMealDocument(incoming(), userId, mealType);
+        allow update: if isValidId(userId)
+          && isValidMealType(mealType)
+          && isOwner(userId)
+          && isValidMealDocument(incoming(), userId, mealType)
+          && incoming().uid == existing().uid
+          && incoming().mealType == existing().mealType;
+        allow delete: if isValidId(userId) && isValidMealType(mealType) && isOwner(userId);
+      }
+    }
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "UserProfileData": {
+      "title": "User Profile Data",
+      "description": "User profile fields captured in Screen 1 onboarding.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Optional display name entered by the user.",
+          "maxLength": 100
+        },
+        "age": {
+          "type": "string",
+          "description": "Adult age in years (string representation of integer 18-120 or empty before completion).",
+          "maxLength": 10
+        },
+        "dietPreference": {
+          "type": "string",
+          "description": "Dietary preference.",
+          "enum": ["", "Vegetarian", "Non-vegetarian", "Eggetarian", "Vegan"]
+        },
+        "heightCm": {
+          "type": "string",
+          "description": "Optional height in centimeters.",
+          "maxLength": 10
+        },
+        "weightKg": {
+          "type": "string",
+          "description": "Optional weight in kilograms.",
+          "maxLength": 10
+        },
+        "activityLevel": {
+          "type": "string",
+          "description": "Daily physical activity level.",
+          "enum": ["", "Sedentary", "Lightly active", "Moderately active", "Very active"]
+        },
+        "sexReference": {
+          "type": "string",
+          "description": "Optional sex-related nutritional reference.",
+          "enum": ["", "Male", "Female", "Prefer not to say"]
+        }
+      },
+      "required": [
+        "name",
+        "age",
+        "dietPreference",
+        "heightCm",
+        "weightKg",
+        "activityLevel",
+        "sexReference"
+      ]
+    },
+    "MealDocument": {
+      "title": "User Meal Document",
+      "description": "Up to 12 food entries for a single meal stored under /users/{uid}/meals/{mealType}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the document owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mealType": {
+          "type": "string",
+          "description": "Meal category key matching the document ID.",
+          "enum": ["breakfast", "lunch", "eveningSnacks", "dinner"]
+        },
+        "items": {
+          "type": "array",
+          "description": "Up to 12 validated food entries for this meal."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp of last update."
+        }
+      },
+      "required": ["uid", "mealType", "items", "updatedAt"]
+    },
+    "UserAccountDocument": {
+      "title": "User Account Document",
+      "description": "Parent document stored per authenticated user under /users/{uid} for profile, completion flags, and product comparison selections.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the document owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profile": {
+          "type": "object",
+          "$ref": "#/entities/UserProfileData",
+          "description": "User onboarding profile values."
+        },
+        "isProfileCompleted": {
+          "type": "boolean",
+          "description": "Whether Screen 1 profile onboarding has been submitted."
+        },
+        "isDietaryCompleted": {
+          "type": "boolean",
+          "description": "Whether Screen 2 dietary assessment has been submitted."
+        },
+        "comparedProductIds": {
+          "type": "array",
+          "description": "Up to 3 selected sample supplement product IDs from Screen 5."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp of last update."
+        }
+      },
+      "required": [
+        "uid",
+        "profile",
+        "isProfileCompleted",
+        "isDietaryCompleted",
+        "comparedProductIds",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccountDocument" },
+      "description": "Authenticated user's private Supplementry profile, completion flags, and product comparison selections."
+    },
+    "/users/{userId}/meals/{mealType}": {
+      "schema": { "$ref": "#/entities/MealDocument" },
+      "description": "Authenticated user's typical-day food entries partitioned into breakfast, lunch, eveningSnacks, and dinner documents (max 12 items each)."
+    }
+  }
+}
