@@ -1,5 +1,7 @@
 export type MealType = 'breakfast' | 'lunch' | 'eveningSnacks' | 'dinner';
 
+export const MAX_FOOD_ENTRIES_PER_MEAL = 12;
+
 export type StandardPortion =
   | '1 small bowl'
   | '1 medium bowl'
