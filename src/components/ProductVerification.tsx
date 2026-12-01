@@ -174,7 +174,7 @@ export function ProductVerification({
                 Fictional sample products for demonstration:
               </strong>{' '}
               All products, prices, and brands shown below are fictional
-              examples. Supplementry does not automatically recommend products,
+              examples. Nutritionry does not automatically recommend products,
               prescribe dosages, or claim products treat diseases.
             </p>
             <p className="text-slate-600">

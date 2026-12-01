@@ -3,12 +3,15 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Calendar,
   Check,
   ChevronDown,
   ChevronUp,
   Loader2,
   Pencil,
   Plus,
+  RefreshCw,
+  Save,
   Trash2,
   X,
 } from 'lucide-react';
@@ -22,6 +25,13 @@ import {
   STANDARD_PORTIONS,
   StandardPortion,
 } from '../types/dietary';
+import {
+  MAX_HISTORY_LOOKBACK_DAYS,
+  formatIsoDateReadable,
+  getLocalAssessmentDateIso,
+  getLocalDateOffsetIso,
+  isDateSelectable,
+} from '../utils/validation';
 
 interface DietaryAssessmentProps {
   values: DietaryAssessmentState;
@@ -29,6 +39,18 @@ interface DietaryAssessmentProps {
   onBack: () => void;
   onContinue: () => void;
   isSaving?: boolean;
+  selectedDate?: string;
+  onDateChange?: (nextDate: string) => void;
+  isDateLoading?: boolean;
+  dateLoadError?: string | null;
+  onRetryDateLoad?: () => void;
+  hasUnsavedChanges?: boolean;
+  dateRecordExists?: boolean;
+  onSaveOnly?: () => void;
+  pendingDateChange?: string | null;
+  onSaveAndSwitchDate?: () => void;
+  onDiscardAndSwitchDate?: () => void;
+  onCancelDateSwitch?: () => void;
 }
 
 function createEntryId(): string {
@@ -44,7 +66,24 @@ export function DietaryAssessment({
   onBack,
   onContinue,
   isSaving = false,
+  selectedDate,
+  onDateChange,
+  isDateLoading = false,
+  dateLoadError = null,
+  onRetryDateLoad,
+  hasUnsavedChanges = false,
+  dateRecordExists = false,
+  onSaveOnly,
+  pendingDateChange = null,
+  onSaveAndSwitchDate,
+  onDiscardAndSwitchDate,
+  onCancelDateSwitch,
 }: DietaryAssessmentProps) {
+  const todayIso = getLocalAssessmentDateIso();
+  const minDateIso = getLocalDateOffsetIso(-MAX_HISTORY_LOOKBACK_DAYS, todayIso);
+  const activeDate = selectedDate ?? todayIso;
+  const isToday = activeDate === todayIso;
+  const [dateInputError, setDateInputError] = useState<string | null>(null);
   const [expandedMeal, setExpandedMeal] = useState<MealType | null>('breakfast');
   const [customFoodNames, setCustomFoodNames] = useState<Record<MealType, string>>({
     breakfast: '',
@@ -243,16 +282,182 @@ export function DietaryAssessment({
     onContinue();
   };
 
+  const handleDateInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const nextDate = e.target.value;
+    if (!nextDate) return;
+
+    if (!isDateSelectable(nextDate, todayIso, MAX_HISTORY_LOOKBACK_DAYS)) {
+      if (nextDate > todayIso) {
+        setDateInputError(
+          `Future dates cannot be selected. Choose today (${todayIso}) or any date within the past ${MAX_HISTORY_LOOKBACK_DAYS} days.`
+        );
+      } else {
+        setDateInputError(
+          `Please select a date within the past ${MAX_HISTORY_LOOKBACK_DAYS} days (${minDateIso} to ${todayIso}).`
+        );
+      }
+      return;
+    }
+
+    setDateInputError(null);
+    if (nextDate !== activeDate) {
+      onDateChange?.(nextDate);
+    }
+  };
+
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-8">
-      {/* Intro Heading */}
-      <div className="space-y-2 border-b border-slate-200/80 pb-6">
+      {/* Intro Heading & Assessment Date Selector */}
+      <div className="space-y-4 border-b border-slate-200/80 pb-6">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Calendar className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                <span className="text-sm font-semibold text-emerald-950">
+                  Assessment Date: {formatIsoDateReadable(activeDate)}
+                </span>
+                {isToday && (
+                  <span className="inline-flex items-center rounded-md bg-emerald-700 px-2 py-0.5 text-[11px] font-semibold text-white">
+                    Today
+                  </span>
+                )}
+                {hasUnsavedChanges ? (
+                  <span className="inline-flex items-center rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                    Unsaved changes
+                  </span>
+                ) : dateRecordExists ? (
+                  <span className="inline-flex items-center rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                    Saved record loaded
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                    No saved record yet
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-600">
+                Select today or a date within the past {MAX_HISTORY_LOOKBACK_DAYS} days to log or update that day&apos;s meals.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <label
+                htmlFor="assessment-date-picker"
+                className="text-xs font-semibold text-slate-700 whitespace-nowrap"
+              >
+                Select date:
+              </label>
+              <input
+                id="assessment-date-picker"
+                type="date"
+                value={activeDate}
+                min={minDateIso}
+                max={todayIso}
+                disabled={isDateLoading || isSaving || !onDateChange}
+                onChange={handleDateInputChange}
+                aria-label="Assessment date"
+                className="min-h-[38px] rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-xs transition-colors hover:border-emerald-500 focus-visible:border-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700/20 disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+          </div>
+
+          {dateInputError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900"
+            >
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-700" aria-hidden="true" />
+              <span>{dateInputError}</span>
+            </div>
+          )}
+
+          {pendingDateChange && (
+            <div
+              role="alertdialog"
+              aria-labelledby="unsaved-date-switch-title"
+              className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3"
+            >
+              <div className="space-y-1">
+                <h2
+                  id="unsaved-date-switch-title"
+                  className="text-sm font-semibold text-amber-950"
+                >
+                  Unsaved changes for {formatIsoDateReadable(activeDate)}
+                </h2>
+                <p className="text-xs leading-relaxed text-amber-900">
+                  You have unsaved meal edits for {activeDate}. Save them to your history before switching to{' '}
+                  <strong>{formatIsoDateReadable(pendingDateChange)}</strong> ({pendingDateChange}), or discard them.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={onSaveAndSwitchDate}
+                  disabled={isSaving}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-70 cursor-pointer"
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{isSaving ? 'Saving...' : `Save & switch to ${pendingDateChange}`}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onDiscardAndSwitchDate}
+                  disabled={isSaving}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 disabled:opacity-70 cursor-pointer"
+                >
+                  <span>Discard changes &amp; switch</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onCancelDateSwitch}
+                  disabled={isSaving}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-amber-100/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 disabled:opacity-70 cursor-pointer"
+                >
+                  <span>Keep editing {activeDate}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isDateLoading && (
+            <div
+              role="status"
+              className="flex items-center gap-2 text-xs font-medium text-emerald-800"
+            >
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
+              <span>Loading saved assessment for {formatIsoDateReadable(activeDate)}...</span>
+            </div>
+          )}
+
+          {dateLoadError && (
+            <div
+              role="alert"
+              className="flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-900 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+                <span>{dateLoadError}</span>
+              </div>
+              {onRetryDateLoad && (
+                <button
+                  type="button"
+                  onClick={onRetryDateLoad}
+                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-red-700 px-3 py-1 text-xs font-semibold text-white hover:bg-red-800 shrink-0 cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
         <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl text-balance">
           Let&apos;s understand what you eat.
         </h1>
         <p className="text-base leading-relaxed text-slate-600">
-          Tell us about your usual eating habits. You can update these details
-          anytime.
+          Log the foods and portions you ate on {formatIsoDateReadable(activeDate)}. You can switch dates above or update your entries anytime.
         </p>
       </div>
 
@@ -640,23 +845,37 @@ export function DietaryAssessment({
             <span>Back</span>
           </button>
 
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <span>Continue</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </>
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
+            {onSaveOnly && (
+              <button
+                type="button"
+                onClick={onSaveOnly}
+                disabled={isSaving || isDateLoading || !hasUnsavedChanges}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-700/30 bg-emerald-50 px-5 py-2.5 text-sm font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>{isSaving ? 'Saving...' : `Save for ${activeDate}`}</span>
+              </button>
             )}
-          </button>
+
+            <button
+              type="submit"
+              disabled={isSaving || isDateLoading}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <span>Continue</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </form>

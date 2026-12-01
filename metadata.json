@@ -1,6 +1,6 @@
 {
-  "name": "Supplementry",
-  "description": "Nutritional assessment and supplement discovery platform for adults.",
+  "name": "Nutritionry",
+  "description": "Nutritionry is a personal nutrition tracking application that helps users understand their daily nutritional intake, identify potential dietary gaps and monitor their nutritional progress over time.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

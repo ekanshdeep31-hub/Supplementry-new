@@ -12,11 +12,10 @@ import { AuthScreen } from './components/AuthScreen';
 import { DietaryAssessment } from './components/DietaryAssessment';
 import { DietarySummary } from './components/DietarySummary';
 import { NutritionalDashboard } from './components/NutritionalDashboard';
+import { NutritionHistory } from './components/NutritionHistory';
 import { OnboardingForm } from './components/OnboardingForm';
-import { ProductVerification } from './components/ProductVerification';
 import { ProfileSummary } from './components/ProfileSummary';
 import { StepHeader } from './components/StepHeader';
-import { SupplementDiscovery } from './components/SupplementDiscovery';
 import {
   auth,
   firebaseConfigError,
@@ -26,9 +25,14 @@ import {
   MEAL_KEYS,
   PersistedUserState,
   SaveUserAccountOptions,
+  loadDailyNutritionRecord,
   loadUserAccountData,
+  saveDailyNutritionRecord,
   saveUserAccountData,
 } from './services/userDataService';
+import { calculateNutrientIntakes } from './services/nutritionService';
+import { getReferenceValuesForProfile } from './services/referenceService';
+import { NUTRIENTS } from './types/nutrients';
 import {
   DietaryAssessmentState,
   INITIAL_DIETARY_STATE,
@@ -37,6 +41,7 @@ import {
   INITIAL_PROFILE_VALUES,
   UserProfileFormValues,
 } from './types/profile';
+import { getLocalAssessmentDateIso } from './utils/validation';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -58,7 +63,7 @@ export default function App() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSavingStep, setIsSavingStep] = useState(false);
 
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
   const [profileValues, setProfileValues] = useState<UserProfileFormValues>(
     INITIAL_PROFILE_VALUES
   );
@@ -68,7 +73,17 @@ export default function App() {
     INITIAL_DIETARY_STATE
   );
   const [isDietarySubmitted, setIsDietarySubmitted] = useState(false);
-  const [comparedProductIds, setComparedProductIds] = useState<string[]>([]);
+
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    getLocalAssessmentDateIso()
+  );
+  const [isDateLoading, setIsDateLoading] = useState(false);
+  const [dateLoadError, setDateLoadError] = useState<string | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [dateRecordExists, setDateRecordExists] = useState(false);
+  const [pendingDateChange, setPendingDateChange] = useState<string | null>(
+    null
+  );
 
   const stateRef = useRef<PersistedUserState>({
     profile: INITIAL_PROFILE_VALUES,
@@ -79,7 +94,14 @@ export default function App() {
   });
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const activeUidRef = useRef<string | null>(null);
+  const dateRequestSeqRef = useRef(0);
   const lastFailedSaveRef = useRef<FailedSaveOperation | null>(null);
+  const lastFailedDateSaveRef = useRef<{
+    dateIso: string;
+    meals: DietaryAssessmentState;
+    profile: UserProfileFormValues;
+    onSuccess?: () => void;
+  } | null>(null);
 
   const applyLocalState = useCallback((next: PersistedUserState) => {
     stateRef.current = next;
@@ -87,7 +109,6 @@ export default function App() {
     setIsSubmitted(next.isProfileCompleted);
     setDietaryValues(next.dietary);
     setIsDietarySubmitted(next.isDietaryCompleted);
-    setComparedProductIds(next.comparedProductIds);
   }, []);
 
   const resetLocalState = useCallback(() => {
@@ -100,6 +121,13 @@ export default function App() {
     };
     applyLocalState(emptyState);
     lastFailedSaveRef.current = null;
+    lastFailedDateSaveRef.current = null;
+    setSelectedDate(getLocalAssessmentDateIso());
+    setIsDateLoading(false);
+    setDateLoadError(null);
+    setHasUnsavedChanges(false);
+    setDateRecordExists(false);
+    setPendingDateChange(null);
     setCurrentStep(1);
     setSaveStatus('idle');
     setSaveError(null);
@@ -107,25 +135,101 @@ export default function App() {
     setIsSavingStep(false);
   }, [applyLocalState]);
 
+  const loadDateAssessment = useCallback(
+    async (uid: string, dateIso: string) => {
+      const reqSeq = ++dateRequestSeqRef.current;
+      setIsDateLoading(true);
+      setDateLoadError(null);
+      setPendingDateChange(null);
+      try {
+        const record = await loadDailyNutritionRecord(uid, dateIso);
+        if (
+          activeUidRef.current !== uid ||
+          dateRequestSeqRef.current !== reqSeq
+        ) {
+          return;
+        }
+        setSelectedDate(dateIso);
+        const resolvedMeals = record ? record.meals : INITIAL_DIETARY_STATE;
+        setDietaryValues(resolvedMeals);
+        stateRef.current = {
+          ...stateRef.current,
+          dietary: resolvedMeals,
+        };
+        setDateRecordExists(Boolean(record));
+        setHasUnsavedChanges(false);
+        setIsDietarySubmitted(false);
+        setSaveStatus('idle');
+        setSaveError(null);
+      } catch (error) {
+        if (
+          activeUidRef.current !== uid ||
+          dateRequestSeqRef.current !== reqSeq
+        ) {
+          return;
+        }
+        setDateLoadError(
+          `Unable to load saved assessment for ${dateIso}: ${mapFirestoreErrorMessage(error)}`
+        );
+      } finally {
+        if (
+          activeUidRef.current === uid &&
+          dateRequestSeqRef.current === reqSeq
+        ) {
+          setIsDateLoading(false);
+        }
+      }
+    },
+    []
+  );
+
   const loadForUser = useCallback(
     async (uid: string) => {
       setDataLoading(true);
       setDataLoadError(null);
+      const todayIso = getLocalAssessmentDateIso();
       try {
         const loaded = await loadUserAccountData(uid);
         if (activeUidRef.current !== uid) return;
-        if (loaded) {
-          applyLocalState(loaded);
-        } else {
-          applyLocalState({
-            profile: INITIAL_PROFILE_VALUES,
-            isProfileCompleted: false,
-            dietary: INITIAL_DIETARY_STATE,
-            isDietaryCompleted: false,
-            comparedProductIds: [],
-          });
+
+        let todayRecord = null;
+        let todayLoadErr: string | null = null;
+        try {
+          todayRecord = await loadDailyNutritionRecord(uid, todayIso);
+        } catch (err) {
+          todayLoadErr = mapFirestoreErrorMessage(err);
         }
+        if (activeUidRef.current !== uid) return;
+
+        const baseProfileState: PersistedUserState = loaded ?? {
+          profile: INITIAL_PROFILE_VALUES,
+          isProfileCompleted: false,
+          dietary: INITIAL_DIETARY_STATE,
+          isDietaryCompleted: false,
+          comparedProductIds: [],
+        };
+
+        const activeMeals = todayRecord
+          ? todayRecord.meals
+          : INITIAL_DIETARY_STATE;
+
+        applyLocalState({
+          ...baseProfileState,
+          dietary: activeMeals,
+          isDietaryCompleted: false,
+        });
+
+        setSelectedDate(todayIso);
+        setDateRecordExists(Boolean(todayRecord));
+        setHasUnsavedChanges(false);
+        setPendingDateChange(null);
+        setDateLoadError(
+          todayLoadErr
+            ? `Unable to load saved assessment for ${todayIso}: ${todayLoadErr}`
+            : null
+        );
         lastFailedSaveRef.current = null;
+        lastFailedDateSaveRef.current = null;
         setSaveStatus('idle');
         setSaveError(null);
         setCurrentStep(1);
@@ -209,7 +313,88 @@ export default function App() {
     []
   );
 
+  const saveDatedAssessment = useCallback(
+    async (
+      dateIso: string,
+      mealsToSave: DietaryAssessmentState,
+      profileSnapshot: UserProfileFormValues,
+      onSuccess?: () => void
+    ): Promise<boolean> => {
+      const uid = activeUidRef.current;
+      if (!uid) return false;
+
+      setSaveStatus('saving');
+      setSaveError(null);
+      try {
+        const refVals = getReferenceValuesForProfile(profileSnapshot);
+        const intakes = calculateNutrientIntakes(mealsToSave, refVals);
+        const estimatedIntakes: Record<string, number | null> = {};
+        const referenceValues: Record<string, number | null> = {};
+
+        for (const n of NUTRIENTS) {
+          estimatedIntakes[n.id] = intakes[n.id].estimatedIntake;
+          referenceValues[n.id] = intakes[n.id].referenceValue;
+        }
+
+        const totalFoods = MEAL_KEYS.reduce(
+          (sum, mealKey) => sum + mealsToSave[mealKey].length,
+          0
+        );
+        const isComplete = totalFoods > 0;
+
+        await saveDailyNutritionRecord(uid, dateIso, {
+          meals: mealsToSave,
+          estimatedIntakes,
+          referenceValues,
+          profileSnapshot,
+          isComplete,
+          calculationVersion: '1.0.0',
+        });
+
+        if (activeUidRef.current === uid) {
+          lastFailedDateSaveRef.current = null;
+          setSaveStatus('saved');
+          if (selectedDate === dateIso) {
+            setHasUnsavedChanges(false);
+            setDateRecordExists(true);
+          }
+          onSuccess?.();
+        }
+        return true;
+      } catch (error) {
+        if (activeUidRef.current === uid) {
+          lastFailedDateSaveRef.current = {
+            dateIso,
+            meals: mealsToSave,
+            profile: profileSnapshot,
+            onSuccess,
+          };
+          setSaveStatus('error');
+          setSaveError(mapFirestoreErrorMessage(error));
+        }
+        return false;
+      }
+    },
+    [selectedDate]
+  );
+
   const handleRetrySave = async () => {
+    if (lastFailedDateSaveRef.current) {
+      const pendingDate = lastFailedDateSaveRef.current;
+      setIsSavingStep(true);
+      try {
+        await saveDatedAssessment(
+          pendingDate.dateIso,
+          pendingDate.meals,
+          pendingDate.profile,
+          pendingDate.onSuccess
+        );
+      } finally {
+        setIsSavingStep(false);
+      }
+      return;
+    }
+
     const pending = lastFailedSaveRef.current;
     const snapshot = pending?.snapshot ?? stateRef.current;
     const options = pending?.options;
@@ -300,32 +485,64 @@ export default function App() {
   };
 
   const handleDietaryChange = (nextDietary: DietaryAssessmentState) => {
-    const previousDietary = stateRef.current.dietary;
-    const changedMeals = MEAL_KEYS.filter(
-      (mealKey) => previousDietary[mealKey] !== nextDietary[mealKey]
-    );
     setDietaryValues(nextDietary);
-    void persistSnapshot(
-      {
-        ...stateRef.current,
-        dietary: nextDietary,
-      },
-      {
-        includeParent: false,
-        meals: changedMeals.length > 0 ? changedMeals : MEAL_KEYS,
-      }
-    );
+    stateRef.current = {
+      ...stateRef.current,
+      dietary: nextDietary,
+    };
+    setHasUnsavedChanges(true);
+    if (saveStatus === 'saved' || saveStatus === 'error') {
+      setSaveStatus('idle');
+      setSaveError(null);
+    }
   };
 
-  const handleComparedIdsChange = (nextIds: string[]) => {
-    setComparedProductIds(nextIds);
-    void persistSnapshot(
-      {
-        ...stateRef.current,
-        comparedProductIds: nextIds,
-      },
-      { includeParent: true, meals: [] }
-    );
+  const handleDateChangeRequest = (nextDate: string) => {
+    if (!user || nextDate === selectedDate) return;
+    if (hasUnsavedChanges) {
+      setPendingDateChange(nextDate);
+      return;
+    }
+    void loadDateAssessment(user.uid, nextDate);
+  };
+
+  const handleSaveAndSwitchDate = async () => {
+    if (!user || !pendingDateChange || isSavingStep) return;
+    const targetNextDate = pendingDateChange;
+    setIsSavingStep(true);
+    try {
+      const ok = await saveDatedAssessment(
+        selectedDate,
+        dietaryValues,
+        profileValues
+      );
+      if (ok) {
+        await loadDateAssessment(user.uid, targetNextDate);
+      }
+    } finally {
+      setIsSavingStep(false);
+    }
+  };
+
+  const handleDiscardAndSwitchDate = () => {
+    if (!user || !pendingDateChange) return;
+    const targetNextDate = pendingDateChange;
+    setPendingDateChange(null);
+    void loadDateAssessment(user.uid, targetNextDate);
+  };
+
+  const handleCancelDateSwitch = () => {
+    setPendingDateChange(null);
+  };
+
+  const handleSaveOnly = async () => {
+    if (isSavingStep) return;
+    setIsSavingStep(true);
+    try {
+      await saveDatedAssessment(selectedDate, dietaryValues, profileValues);
+    } finally {
+      setIsSavingStep(false);
+    }
   };
 
   const handleGoToStep2 = () => {
@@ -359,32 +576,18 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleGoToStep5 = () => {
-    setCurrentStep(5);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleBackToStep4 = () => {
-    setCurrentStep(4);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleDietaryContinue = async () => {
     if (isSavingStep) return;
     setIsSavingStep(true);
     try {
-      await persistSnapshot(
-        {
-          ...stateRef.current,
-          dietary: dietaryValues,
-          isDietaryCompleted: true,
-        },
-        { includeParent: true, meals: MEAL_KEYS },
+      await saveDatedAssessment(
+        selectedDate,
+        dietaryValues,
+        profileValues,
         () => {
           setIsDietarySubmitted(true);
           window.scrollTo({ top: 0, behavior: 'smooth' });
-        },
-        true
+        }
       );
     } finally {
       setIsSavingStep(false);
@@ -400,7 +603,7 @@ export default function App() {
     saveStatus !== 'error' &&
     (currentStep === 1
       ? isSubmitted
-      : currentStep === 2 && isDietarySubmitted);
+      : currentStep === 2 && (isDietarySubmitted || (dateRecordExists && !hasUnsavedChanges)));
 
   const isAuthenticated = Boolean(user);
 
@@ -408,7 +611,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F6F8F7] text-slate-900">
       <StepHeader
         currentStep={currentStep}
-        totalSteps={5}
+        totalSteps={4}
         isSubmitted={stepIsSaved}
         hideStepProgress={!isAuthenticated || authLoading || dataLoading}
         userEmail={user?.email ?? null}
@@ -466,7 +669,7 @@ export default function App() {
                   aria-hidden="true"
                 />
                 <p className="text-sm font-medium text-slate-700">
-                  Loading your saved Supplementry data...
+                  Loading your saved Nutritionry data...
                 </p>
               </div>
             ) : dataLoadError ? (
@@ -579,7 +782,7 @@ export default function App() {
                       <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="space-y-0.5">
                           <p className="text-sm font-semibold text-emerald-950">
-                            Next: Step 2 of 5 · Dietary Assessment
+                            Next: Step 2 of 4 · Dietary Assessment
                           </p>
                           <p className="text-xs text-slate-600">
                             Share your usual Indian meal habits to continue.
@@ -608,6 +811,7 @@ export default function App() {
                     <div className="space-y-6">
                       <DietarySummary
                         values={dietaryValues}
+                        selectedDate={selectedDate}
                         onEdit={handleDietaryEdit}
                         onBackToProfile={handleBackToStep1}
                       />
@@ -615,11 +819,10 @@ export default function App() {
                       <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="space-y-0.5">
                           <p className="text-sm font-semibold text-emerald-950">
-                            Next: Step 3 of 5 · Nutritional Dashboard
+                            Next: Step 3 of 4 · Nutritional Dashboard
                           </p>
                           <p className="text-xs text-slate-600">
-                            View how your typical-day food entries map to key
-                            nutrients.
+                            View how your food entries for {selectedDate} map to key nutrients.
                           </p>
                         </div>
                         <button
@@ -639,6 +842,20 @@ export default function App() {
                       onBack={handleBackToStep1}
                       onContinue={handleDietaryContinue}
                       isSaving={isSavingStep}
+                      selectedDate={selectedDate}
+                      onDateChange={handleDateChangeRequest}
+                      isDateLoading={isDateLoading}
+                      dateLoadError={dateLoadError}
+                      onRetryDateLoad={() =>
+                        user && void loadDateAssessment(user.uid, selectedDate)
+                      }
+                      hasUnsavedChanges={hasUnsavedChanges}
+                      dateRecordExists={dateRecordExists}
+                      onSaveOnly={handleSaveOnly}
+                      pendingDateChange={pendingDateChange}
+                      onSaveAndSwitchDate={handleSaveAndSwitchDate}
+                      onDiscardAndSwitchDate={handleDiscardAndSwitchDate}
+                      onCancelDateSwitch={handleCancelDateSwitch}
                     />
                   )
                 ) : currentStep === 3 ? (
@@ -646,17 +863,17 @@ export default function App() {
                     <NutritionalDashboard
                       typicalDietary={dietaryValues}
                       profile={profileValues}
+                      selectedDate={selectedDate}
                       onBackToDietary={handleBackToStep2}
                     />
 
                     <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="space-y-0.5">
                         <p className="text-sm font-semibold text-emerald-950">
-                          Next: Step 4 of 5 · Supplement Discovery
+                          Next: Step 4 of 4 · Nutrition History
                         </p>
                         <p className="text-xs text-slate-600">
-                          Explore nutrients, food sources, absorption, and
-                          safety considerations.
+                          Review your recorded nutritional assessments and intake trends over time.
                         </p>
                       </div>
                       <button
@@ -664,23 +881,24 @@ export default function App() {
                         onClick={handleGoToStep4}
                         className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <span>Continue to Supplement Discovery</span>
+                        <span>Continue to Nutrition History</span>
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
-                ) : currentStep === 4 ? (
-                  <SupplementDiscovery
-                    profile={profileValues}
-                    typicalDietary={dietaryValues}
-                    onBackToDashboard={handleBackToStep3}
-                    onContinueToVerification={handleGoToStep5}
-                  />
                 ) : (
-                  <ProductVerification
-                    comparedProductIds={comparedProductIds}
-                    onChangeComparedIds={handleComparedIdsChange}
-                    onBackToDiscovery={handleBackToStep4}
+                  <NutritionHistory
+                    user={user!}
+                    currentProfile={profileValues}
+                    currentDietary={dietaryValues}
+                    activeAssessmentDate={selectedDate}
+                    onBack={handleBackToStep3}
+                    onRecordDeleted={(deletedDate) => {
+                      if (deletedDate === selectedDate) {
+                        setDateRecordExists(false);
+                        setIsDietarySubmitted(false);
+                      }
+                    }}
                   />
                 )}
               </div>
@@ -688,7 +906,7 @@ export default function App() {
           </div>
 
           <footer className="mt-6 text-center text-xs leading-relaxed text-slate-500">
-            Supplementry provides general nutritional information for adults and
+            Nutritionry provides general nutritional information for adults and
             does not provide medical diagnoses or prescriptions.
           </footer>
         </div>

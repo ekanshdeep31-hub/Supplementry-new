@@ -26,7 +26,7 @@ export function validateField(
         return 'Please enter your age as a whole number.';
       }
       if (parsed < 18 || parsed > 120) {
-        return 'Supplementry is designed for adults aged 18 to 120.';
+        return 'Nutritionry is designed for adults aged 18 to 120.';
       }
       return undefined;
     }
@@ -99,3 +99,83 @@ export function validateProfileForm(
   }
   return errors;
 }
+
+export function getLocalAssessmentDateString(): string {
+  const now = new Date();
+  return now.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+export function getLocalAssessmentDateIso(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function formatIsoDateReadable(dateIso: string): string {
+  if (!isValidLocalDateIso(dateIso)) return dateIso;
+  const [yearStr, monthStr, dayStr] = dateIso.split('-');
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10) - 1;
+  const day = parseInt(dayStr, 10);
+  const dateObj = new Date(year, month, day);
+  return dateObj.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+export const MAX_HISTORY_LOOKBACK_DAYS = 30;
+
+export function isValidLocalDateIso(dateIso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return false;
+  const [yearStr, monthStr, dayStr] = dateIso.split('-');
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10);
+  const day = parseInt(dayStr, 10);
+  const dateObj = new Date(year, month - 1, day);
+  return (
+    dateObj.getFullYear() === year &&
+    dateObj.getMonth() === month - 1 &&
+    dateObj.getDate() === day
+  );
+}
+
+export function getLocalDateOffsetIso(
+  daysOffset: number,
+  baseIso: string = getLocalAssessmentDateIso()
+): string {
+  const [yearStr, monthStr, dayStr] = baseIso.split('-');
+  const year = parseInt(yearStr, 10);
+  const month = parseInt(monthStr, 10) - 1;
+  const day = parseInt(dayStr, 10);
+  const dateObj = new Date(year, month, day);
+  dateObj.setDate(dateObj.getDate() + daysOffset);
+  const outYear = dateObj.getFullYear();
+  const outMonth = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const outDay = String(dateObj.getDate()).padStart(2, '0');
+  return `${outYear}-${outMonth}-${outDay}`;
+}
+
+export function isDateSelectable(
+  dateIso: string,
+  todayIso: string = getLocalAssessmentDateIso(),
+  maxDaysBack: number = MAX_HISTORY_LOOKBACK_DAYS
+): boolean {
+  if (!isValidLocalDateIso(dateIso) || !isValidLocalDateIso(todayIso)) {
+    return false;
+  }
+  const minIso = getLocalDateOffsetIso(-maxDaysBack, todayIso);
+  return dateIso >= minIso && dateIso <= todayIso;
+}
+
+
+

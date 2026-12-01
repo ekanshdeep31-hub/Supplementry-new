@@ -1,32 +1,40 @@
-import { ArrowLeft, CheckCircle2, PencilLine } from 'lucide-react';
+import { ArrowLeft, Calendar, CheckCircle2, PencilLine } from 'lucide-react';
 import { DietaryAssessmentState, MEAL_SECTIONS } from '../types/dietary';
+import { formatIsoDateReadable, getLocalAssessmentDateIso } from '../utils/validation';
 
 interface DietarySummaryProps {
   values: DietaryAssessmentState;
   onEdit: () => void;
   onBackToProfile: () => void;
+  selectedDate?: string;
 }
 
 export function DietarySummary({
   values,
   onEdit,
   onBackToProfile,
+  selectedDate,
 }: DietarySummaryProps) {
+  const activeDate = selectedDate ?? getLocalAssessmentDateIso();
+
   return (
     <div className="space-y-8">
-      <div className="space-y-2 border-b border-slate-200/80 pb-6">
+      <div className="space-y-3 border-b border-slate-200/80 pb-6">
+        <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
+          <Calendar className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+          <span>Assessment Date: {formatIsoDateReadable(activeDate)}</span>
+        </div>
         <div className="flex items-center gap-2 text-emerald-700">
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
           <span className="text-sm font-semibold">
-            Step 2 details saved to your account
+            Step 2 details saved to your account ({activeDate})
           </span>
         </div>
         <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl text-balance">
-          Your typical eating habits are saved!
+          Your dietary assessment for {formatIsoDateReadable(activeDate)} is saved!
         </h1>
         <p className="text-base leading-relaxed text-slate-600">
-          These typical meal details are saved to your account to support your
-          dietary assessment. You can review or update any meal below.
+          These meal details are saved to your account for {activeDate}. You can review, switch dates, or update any meal below.
         </p>
       </div>
 

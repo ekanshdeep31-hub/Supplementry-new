@@ -88,17 +88,17 @@ export function AuthScreen() {
       <div className="space-y-2 border-b border-slate-200/80 pb-6">
         <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700">
           <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Private account access</span>
+          <span>Nutritionry · Understand your nutrition. Track your progress.</span>
         </div>
         <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl text-balance">
           {mode === 'login'
-            ? 'Sign in to Supplementry'
-            : 'Create your Supplementry account'}
+            ? 'Sign in to Nutritionry'
+            : 'Create your Nutritionry account'}
         </h1>
         <p className="text-base leading-relaxed text-slate-600">
           {mode === 'login'
-            ? 'Access your saved profile, typical Indian eating habits, and supplement comparisons.'
-            : 'Register with your email and password to securely save your nutrition profile across visits.'}
+            ? 'Access your saved profile, daily dietary logs, and nutritional progress over time.'
+            : 'Register with your email and password to understand your daily nutritional intake, identify potential dietary gaps, and monitor your progress.'}
         </p>
       </div>
 
@@ -294,8 +294,8 @@ export function AuthScreen() {
       </form>
 
       <p className="border-t border-slate-200/80 pt-5 text-xs leading-relaxed text-slate-500">
-        Your profile, typical eating habits, and comparison selections are
-        stored privately under your account and are never shared publicly.
+        Your profile, daily dietary logs, and nutritional history are stored
+        privately under your account and are never shared publicly.
       </p>
     </div>
   );

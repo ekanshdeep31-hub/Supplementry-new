@@ -139,7 +139,8 @@ test('Screen 1 components render expected copy, required/optional fields, and pr
     })
   );
   assert.match(formHtml, /Let&#x27;s get to know you\./);
-  assert.match(formHtml, /A few details will help us understand your nutritional needs\./);
+  assert.match(formHtml, /Welcome to Nutritionry/);
+  assert.match(formHtml, /A few details will help us understand your nutritional needs/);
   assert.match(formHtml, /Continue/);
 
   const summaryHtml = renderToStaticMarkup(
@@ -402,7 +403,8 @@ test('StepHeader renders accurate Step 1-5 progress indicators', () => {
 test('AuthScreen renders Email/Password sign-in and registration controls and Firebase config is valid', () => {
   assert.equal(firebaseConfigError, null);
   const authHtml = renderToStaticMarkup(React.createElement(AuthScreen));
-  assert.match(authHtml, /Sign in to Supplementry/);
+  assert.match(authHtml, /Sign in to Nutritionry/);
+  assert.match(authHtml, /Understand your nutrition\. Track your progress\./);
   assert.match(authHtml, /Create account/);
   assert.match(authHtml, /Email address/);
   assert.match(authHtml, /Password/);
@@ -787,7 +789,7 @@ test('Account-saved copy and saving indicators replace misleading session-only t
       isSaving: true,
     })
   );
-  assert.match(onboardingHtml, /Saved privately to your Supplementry account/);
+  assert.match(onboardingHtml, /Saved privately to your Nutritionry account/);
   assert.match(onboardingHtml, /Saving\.\.\./);
   assert.match(onboardingHtml, /disabled=""/);
   assert.equal(/No login required/i.test(onboardingHtml), false);

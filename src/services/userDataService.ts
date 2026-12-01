@@ -1,4 +1,4 @@
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import {
   DietaryAssessmentState,
   FoodEntry,
@@ -19,7 +19,7 @@ import {
   SexReference,
   UserProfileFormValues,
 } from '../types/profile';
-import { OperationType, db, handleFirestoreError } from '../lib/firebase';
+import { OperationType, auth, db, handleFirestoreError } from '../lib/firebase';
 
 export interface PersistedUserState {
   profile: UserProfileFormValues;
@@ -423,3 +423,160 @@ export async function saveUserAccountData(
 
   await Promise.all(tasks);
 }
+
+export interface DailyNutritionRecord {
+  date: string; // YYYY-MM-DD
+  meals: DietaryAssessmentState;
+  estimatedIntakes: Record<string, number | null>;
+  referenceValues: Record<string, number | null>;
+  profileSnapshot: UserProfileFormValues;
+  isComplete: boolean;
+  calculationVersion?: string;
+  updatedAt?: unknown;
+}
+
+export function buildDailyNutritionPayload(
+  uid: string,
+  dateStr: string,
+  record: Omit<DailyNutritionRecord, 'date' | 'updatedAt'>,
+  timestampValue: unknown = serverTimestamp()
+) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    throw new Error(`Invalid date format: ${String(dateStr)}`);
+  }
+  return {
+    uid,
+    date: dateStr,
+    meals: sanitizeDietaryForStorage(record.meals),
+    estimatedIntakes: record.estimatedIntakes,
+    referenceValues: record.referenceValues,
+    profileSnapshot: sanitizeProfileForStorage(record.profileSnapshot),
+    isComplete: Boolean(record.isComplete),
+    calculationVersion: record.calculationVersion ?? '1.0.0',
+    updatedAt: timestampValue,
+  };
+}
+
+export function normalizeDailyNutritionRecord(
+  docId: string,
+  rawData: unknown
+): DailyNutritionRecord | null {
+  if (typeof rawData !== 'object' || rawData === null) return null;
+  const d = rawData as Record<string, unknown>;
+  const rawMeals =
+    typeof d.meals === 'object' && d.meals !== null
+      ? (d.meals as DietaryAssessmentState)
+      : INITIAL_DIETARY_STATE;
+
+  return {
+    date: String(d.date ?? docId),
+    meals: sanitizeDietaryForStorage(rawMeals),
+    estimatedIntakes:
+      (d.estimatedIntakes as Record<string, number | null>) || {},
+    referenceValues:
+      (d.referenceValues as Record<string, number | null>) || {},
+    profileSnapshot: sanitizeProfileForStorage(
+      (d.profileSnapshot as UserProfileFormValues) || INITIAL_PROFILE_VALUES
+    ),
+    isComplete: Boolean(d.isComplete),
+    calculationVersion: String(d.calculationVersion ?? '1.0.0'),
+    updatedAt: d.updatedAt,
+  };
+}
+
+export async function saveDailyNutritionRecord(
+  uid: string,
+  dateStr: string,
+  record: Omit<DailyNutritionRecord, 'date' | 'updatedAt'>
+): Promise<void> {
+  if (!db) {
+    throw new Error('Firestore is not initialized.');
+  }
+  const path = `users/${uid}/dailyNutrition/${dateStr}`;
+  const payload = buildDailyNutritionPayload(uid, dateStr, record);
+
+  try {
+    await setDoc(doc(db, 'users', uid, 'dailyNutrition', dateStr), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadDailyNutritionRecord(
+  uid: string,
+  dateStr: string
+): Promise<DailyNutritionRecord | null> {
+  if (!db) {
+    throw new Error('Firestore is not initialized.');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    throw new Error(`Invalid date format: ${String(dateStr)}`);
+  }
+  const path = `users/${uid}/dailyNutrition/${dateStr}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'dailyNutrition', dateStr));
+    if (!snap.exists()) {
+      return null;
+    }
+    return normalizeDailyNutritionRecord(snap.id, snap.data());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+    return null;
+  }
+}
+
+export async function loadDailyNutritionHistory(
+  uid: string
+): Promise<DailyNutritionRecord[]> {
+  if (!db) {
+    throw new Error('Firestore is not initialized.');
+  }
+  const path = `users/${uid}/dailyNutrition`;
+  try {
+    const q = query(collection(db, 'users', uid, 'dailyNutrition'), orderBy('date', 'desc'));
+    const snapshot = await getDocs(q);
+    const records: DailyNutritionRecord[] = [];
+    snapshot.forEach((docSnap) => {
+      const normalized = normalizeDailyNutritionRecord(docSnap.id, docSnap.data());
+      if (normalized) {
+        records.push(normalized);
+      }
+    });
+    return records;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+    return [];
+  }
+}
+
+export function validateDeleteRecordParams(
+  authenticatedUid: string | null | undefined,
+  targetUid: string,
+  dateStr: string
+): void {
+  if (!authenticatedUid || !targetUid || authenticatedUid !== targetUid) {
+    throw new Error('Unauthorized: you can only delete your own historical records.');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    throw new Error(`Invalid date format: ${String(dateStr)}`);
+  }
+}
+
+export async function deleteDailyNutritionRecord(
+  uid: string,
+  dateStr: string
+): Promise<void> {
+  if (!db) {
+    throw new Error('Firestore is not initialized.');
+  }
+  validateDeleteRecordParams(auth?.currentUser?.uid, uid, dateStr);
+  const path = `users/${uid}/dailyNutrition/${dateStr}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'dailyNutrition', dateStr));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+
+

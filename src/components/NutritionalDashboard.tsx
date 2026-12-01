@@ -1,22 +1,26 @@
-import { ArrowLeft, Info, Utensils } from 'lucide-react';
+import { ArrowLeft, Calendar, Info, Utensils } from 'lucide-react';
 import { DietaryAssessmentState, MEAL_SECTIONS } from '../types/dietary';
 import { NUTRIENTS, flattenDietaryEntries } from '../types/nutrients';
 import { UserProfileFormValues, INITIAL_PROFILE_VALUES } from '../types/profile';
 import { calculateNutrientIntakes } from '../services/nutritionService';
 import { getReferenceValuesForProfile, getReferenceSourceNote, getActiveCategoryLabel } from '../services/referenceService';
 import { lookupFoodComposition } from '../data/foodComposition';
+import { formatIsoDateReadable, getLocalAssessmentDateIso } from '../utils/validation';
 
 interface NutritionalDashboardProps {
   typicalDietary: DietaryAssessmentState;
   profile?: UserProfileFormValues;
   onBackToDietary: () => void;
+  selectedDate?: string;
 }
 
 export function NutritionalDashboard({
   typicalDietary,
   profile = INITIAL_PROFILE_VALUES,
   onBackToDietary,
+  selectedDate,
 }: NutritionalDashboardProps) {
+  const activeDate = selectedDate ?? getLocalAssessmentDateIso();
   const allEntries = flattenDietaryEntries(typicalDietary);
   const totalFoodsCount = allEntries.length;
   const mealsWithFoodsCount = MEAL_SECTIONS.filter(
@@ -31,17 +35,21 @@ export function NutritionalDashboard({
     <div className="space-y-8">
       {/* Header & Description */}
       <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-2">
+        <div className="space-y-3">
+          <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
+            <Calendar className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+            <span>Assessment Date: {formatIsoDateReadable(activeDate)}</span>
+          </div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl text-balance">
             Estimated nutritional overview
           </h1>
           <p className="text-base leading-relaxed text-slate-600">
-            Review how your typical eating habits relate to key nutrients using traceable USDA FoodData Central CC0 reference records.
+            Review how your recorded intake for {formatIsoDateReadable(activeDate)} relates to key nutrients using traceable USDA FoodData Central CC0 reference records.
           </p>
         </div>
 
         <div className="text-xs font-medium text-slate-600 tabular-nums whitespace-nowrap shrink-0">
-          Typical day · {totalFoodsCount}{' '}
+          {activeDate} · {totalFoodsCount}{' '}
           {totalFoodsCount === 1 ? 'food' : 'foods'} across{' '}
           {mealsWithFoodsCount} of 4 meals
         </div>

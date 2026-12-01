@@ -170,6 +170,50 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidDateId(dateId) {
+      return dateId is string
+        && dateId.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidDailyNutrition(data, userId, dateId) {
+      return data.keys().hasAll([
+          'uid',
+          'date',
+          'meals',
+          'estimatedIntakes',
+          'referenceValues',
+          'profileSnapshot',
+          'isComplete',
+          'calculationVersion',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'date',
+          'meals',
+          'estimatedIntakes',
+          'referenceValues',
+          'profileSnapshot',
+          'isComplete',
+          'calculationVersion',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.date is string
+        && data.date == dateId
+        && isValidDateId(data.date)
+        && data.meals is map
+        && data.estimatedIntakes is map
+        && data.referenceValues is map
+        && data.profileSnapshot is map
+        && data.isComplete is bool
+        && data.calculationVersion is string
+        && data.updatedAt == request.time;
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -198,6 +242,16 @@ service cloud.firestore {
           && incoming().uid == existing().uid
           && incoming().mealType == existing().mealType;
         allow delete: if isValidId(userId) && isValidMealType(mealType) && isOwner(userId);
+      }
+
+      match /dailyNutrition/{dateId} {
+        allow get: if isValidId(userId) && isValidDateId(dateId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isValidId(userId)
+          && isValidDateId(dateId)
+          && isOwner(userId)
+          && isValidDailyNutrition(incoming(), userId, dateId);
+        allow delete: if isValidId(userId) && isValidDateId(dateId) && isOwner(userId);
       }
     }
   }

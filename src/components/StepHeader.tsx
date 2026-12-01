@@ -37,13 +37,19 @@ export function StepHeader({
               strokeLinejoin="round"
             >
               <path d="M12 21c-4.5-2.2-7-6.2-7-10.5C5 6.4 8.1 3 12 3s7 3.4 7 7.5c0 4.3-2.5 8.3-7 10.5Z" />
-              <path d="M12 8v8" />
-              <path d="M9.5 11.5 12 9l2.5 2.5" />
+              <path d="M9.5 14.5v-2.5" />
+              <path d="M12 14.5v-4.5" />
+              <path d="M14.5 14.5v-3.5" />
             </svg>
           </span>
-          <span className="font-display text-lg font-semibold tracking-tight text-slate-900">
-            Supplementry
-          </span>
+          <div className="flex flex-col leading-tight">
+            <span className="font-display text-lg font-semibold tracking-tight text-slate-900">
+              Nutritionry
+            </span>
+            <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
+              Understand your nutrition. Track your progress.
+            </span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 sm:gap-5">

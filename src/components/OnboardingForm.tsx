@@ -119,11 +119,14 @@ export function OnboardingForm({
     <form onSubmit={handleSubmit} noValidate className="space-y-8">
       {/* Intro Heading */}
       <div className="space-y-2 border-b border-slate-200/80 pb-6">
+        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+          Welcome to Nutritionry · Understand your nutrition. Track your progress.
+        </p>
         <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl text-balance">
           Let&apos;s get to know you.
         </h1>
         <p className="text-base leading-relaxed text-slate-600">
-          A few details will help us understand your nutritional needs.
+          A few details will help us understand your nutritional needs, identify potential dietary gaps, and track your progress over time.
         </p>
       </div>
 
@@ -572,7 +575,7 @@ export function OnboardingForm({
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-slate-500">
-            Saved privately to your Supplementry account
+            Saved privately to your Nutritionry account
           </p>
           <button
             type="submit"

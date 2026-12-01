@@ -115,8 +115,8 @@ export function ProfileSummary({
                   Clear your entered details?
                 </p>
                 <p id="reset-confirm-desc" className="text-xs text-slate-600">
-                  This will remove your saved profile, dietary, and comparison
-                  information from your account.
+                  This will remove your saved profile and dietary information
+                  from your account.
                 </p>
               </div>
             </div>

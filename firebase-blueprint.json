@@ -79,9 +79,63 @@
       },
       "required": ["uid", "mealType", "items", "updatedAt"]
     },
+    "DailyNutritionDocument": {
+      "title": "Daily Nutrition Record",
+      "description": "Dated historical nutritional snapshot stored under /users/{uid}/dailyNutrition/{YYYY-MM-DD}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the document owner."
+        },
+        "date": {
+          "type": "string",
+          "description": "Local calendar date in YYYY-MM-DD format matching document ID."
+        },
+        "meals": {
+          "type": "object",
+          "description": "Recorded food entries for breakfast, lunch, evening snacks, and dinner."
+        },
+        "estimatedIntakes": {
+          "type": "object",
+          "description": "Calculated nutrient intake snapshot for the day."
+        },
+        "referenceValues": {
+          "type": "object",
+          "description": "Dietary reference values applied for the day."
+        },
+        "profileSnapshot": {
+          "type": "object",
+          "description": "Profile assumptions used for calculation."
+        },
+        "isComplete": {
+          "type": "boolean",
+          "description": "Completeness status of the daily log."
+        },
+        "calculationVersion": {
+          "type": "string",
+          "description": "Version tag of calculation engine."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Firestore server timestamp of record creation or update."
+        }
+      },
+      "required": [
+        "uid",
+        "date",
+        "meals",
+        "estimatedIntakes",
+        "referenceValues",
+        "profileSnapshot",
+        "isComplete",
+        "calculationVersion",
+        "updatedAt"
+      ]
+    },
     "UserAccountDocument": {
       "title": "User Account Document",
-      "description": "Parent document stored per authenticated user under /users/{uid} for profile, completion flags, and product comparison selections.",
+      "description": "Parent document stored per authenticated user under /users/{uid}.",
       "type": "object",
       "properties": {
         "uid": {
@@ -105,7 +159,7 @@
         },
         "comparedProductIds": {
           "type": "array",
-          "description": "Up to 3 selected sample supplement product IDs from Screen 5."
+          "description": "Legacy product comparison selections."
         },
         "updatedAt": {
           "type": "string",
@@ -126,11 +180,15 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserAccountDocument" },
-      "description": "Authenticated user's private Supplementry profile, completion flags, and product comparison selections."
+      "description": "Authenticated user's private Supplementry profile and completion flags."
     },
     "/users/{userId}/meals/{mealType}": {
       "schema": { "$ref": "#/entities/MealDocument" },
-      "description": "Authenticated user's typical-day food entries partitioned into breakfast, lunch, eveningSnacks, and dinner documents (max 12 items each)."
+      "description": "Authenticated user's typical-day food entries."
+    },
+    "/users/{userId}/dailyNutrition/{dateId}": {
+      "schema": { "$ref": "#/entities/DailyNutritionDocument" },
+      "description": "Authenticated user's dated historical nutritional assessment records keyed by YYYY-MM-DD."
     }
   }
 }
