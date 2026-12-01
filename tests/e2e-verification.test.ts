@@ -254,7 +254,7 @@ test('Screen 3 Nutritional Dashboard reflects Screen 2 entries, shows all 6 nutr
   for (const n of ['Protein', 'Fibre', 'Vitamin B12', 'Vitamin D', 'Calcium', 'Iron']) {
     assert.ok(dashHtml.includes(n), `Dashboard displays ${n}`);
   }
-  assert.match(dashHtml, /Nutritional calculation not yet available/);
+  assert.match(dashHtml, /ICMR-NIN 2020/);
   assert.match(dashHtml, /Millet Ladoo/);
   assert.equal(
     /Daily View/i.test(dashHtml),

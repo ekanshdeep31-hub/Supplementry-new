@@ -645,6 +645,7 @@ export default function App() {
                   <div className="space-y-6">
                     <NutritionalDashboard
                       typicalDietary={dietaryValues}
+                      profile={profileValues}
                       onBackToDietary={handleBackToStep2}
                     />
 
