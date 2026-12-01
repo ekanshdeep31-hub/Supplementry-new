@@ -20,6 +20,7 @@ import {
   UserProfileFormValues,
 } from '../types/profile';
 import { OperationType, auth, db, handleFirestoreError } from '../lib/firebase';
+import { validateProfileForm } from '../utils/validation';
 
 export interface PersistedUserState {
   profile: UserProfileFormValues;
@@ -577,6 +578,26 @@ export async function deleteDailyNutritionRecord(
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export function hasValidCompletedProfile(
+  accountData: PersistedUserState | null
+): boolean {
+  if (!accountData || !accountData.isProfileCompleted) {
+    return false;
+  }
+  const validationErrors = validateProfileForm(accountData.profile);
+  return Object.keys(validationErrors).length === 0;
+}
+
+export function resolveInitialLandingStep(
+  accountData: PersistedUserState | null
+): { initialStep: 1 | 4; isReturningUser: boolean } {
+  if (hasValidCompletedProfile(accountData)) {
+    return { initialStep: 4, isReturningUser: true };
+  }
+  return { initialStep: 1, isReturningUser: false };
+}
+
 
 
 

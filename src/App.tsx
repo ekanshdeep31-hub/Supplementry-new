@@ -25,8 +25,10 @@ import {
   MEAL_KEYS,
   PersistedUserState,
   SaveUserAccountOptions,
+  hasValidCompletedProfile,
   loadDailyNutritionRecord,
   loadUserAccountData,
+  resolveInitialLandingStep,
   saveDailyNutritionRecord,
   saveUserAccountData,
 } from './services/userDataService';
@@ -41,7 +43,11 @@ import {
   INITIAL_PROFILE_VALUES,
   UserProfileFormValues,
 } from './types/profile';
-import { getLocalAssessmentDateIso } from './utils/validation';
+import {
+  MAX_HISTORY_LOOKBACK_DAYS,
+  getLocalAssessmentDateIso,
+  isDateSelectable,
+} from './utils/validation';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -64,6 +70,8 @@ export default function App() {
   const [isSavingStep, setIsSavingStep] = useState(false);
 
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
+  const [historyResetToken, setHistoryResetToken] = useState(0);
+  const [isReturningUser, setIsReturningUser] = useState(false);
   const [profileValues, setProfileValues] = useState<UserProfileFormValues>(
     INITIAL_PROFILE_VALUES
   );
@@ -81,10 +89,12 @@ export default function App() {
   const [dateLoadError, setDateLoadError] = useState<string | null>(null);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [dateRecordExists, setDateRecordExists] = useState(false);
+  const [todayRecordExists, setTodayRecordExists] = useState(false);
   const [pendingDateChange, setPendingDateChange] = useState<string | null>(
     null
   );
 
+  const savedProfileRef = useRef<UserProfileFormValues>(INITIAL_PROFILE_VALUES);
   const stateRef = useRef<PersistedUserState>({
     profile: INITIAL_PROFILE_VALUES,
     isProfileCompleted: false,
@@ -119,6 +129,7 @@ export default function App() {
       isDietaryCompleted: false,
       comparedProductIds: [],
     };
+    savedProfileRef.current = INITIAL_PROFILE_VALUES;
     applyLocalState(emptyState);
     lastFailedSaveRef.current = null;
     lastFailedDateSaveRef.current = null;
@@ -127,7 +138,9 @@ export default function App() {
     setDateLoadError(null);
     setHasUnsavedChanges(false);
     setDateRecordExists(false);
+    setTodayRecordExists(false);
     setPendingDateChange(null);
+    setIsReturningUser(false);
     setCurrentStep(1);
     setSaveStatus('idle');
     setSaveError(null);
@@ -157,6 +170,9 @@ export default function App() {
           dietary: resolvedMeals,
         };
         setDateRecordExists(Boolean(record));
+        if (dateIso === getLocalAssessmentDateIso()) {
+          setTodayRecordExists(Boolean(record));
+        }
         setHasUnsavedChanges(false);
         setIsDietarySubmitted(false);
         setSaveStatus('idle');
@@ -201,6 +217,10 @@ export default function App() {
         }
         if (activeUidRef.current !== uid) return;
 
+        const { initialStep, isReturningUser: returning } =
+          resolveInitialLandingStep(loaded);
+        const profileValid = hasValidCompletedProfile(loaded);
+
         const baseProfileState: PersistedUserState = loaded ?? {
           profile: INITIAL_PROFILE_VALUES,
           isProfileCompleted: false,
@@ -213,14 +233,18 @@ export default function App() {
           ? todayRecord.meals
           : INITIAL_DIETARY_STATE;
 
+        savedProfileRef.current = baseProfileState.profile;
         applyLocalState({
           ...baseProfileState,
+          isProfileCompleted: profileValid,
           dietary: activeMeals,
           isDietaryCompleted: false,
         });
 
+        setIsReturningUser(returning);
         setSelectedDate(todayIso);
         setDateRecordExists(Boolean(todayRecord));
+        setTodayRecordExists(Boolean(todayRecord));
         setHasUnsavedChanges(false);
         setPendingDateChange(null);
         setDateLoadError(
@@ -232,7 +256,7 @@ export default function App() {
         lastFailedDateSaveRef.current = null;
         setSaveStatus('idle');
         setSaveError(null);
-        setCurrentStep(1);
+        setCurrentStep(initialStep);
       } catch (error) {
         if (activeUidRef.current !== uid) return;
         setDataLoadError(mapFirestoreErrorMessage(error));
@@ -348,7 +372,7 @@ export default function App() {
           referenceValues,
           profileSnapshot,
           isComplete,
-          calculationVersion: '1.0.0',
+          calculationVersion: '1.1.0',
         });
 
         if (activeUidRef.current === uid) {
@@ -357,6 +381,9 @@ export default function App() {
           if (selectedDate === dateIso) {
             setHasUnsavedChanges(false);
             setDateRecordExists(true);
+          }
+          if (dateIso === getLocalAssessmentDateIso()) {
+            setTodayRecordExists(true);
           }
           onSuccess?.();
         }
@@ -445,6 +472,7 @@ export default function App() {
         },
         { includeParent: true, meals: [] },
         () => {
+          savedProfileRef.current = profileValues;
           setIsSubmitted(true);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
@@ -457,6 +485,15 @@ export default function App() {
 
   const handleEdit = () => {
     setIsSubmitted(false);
+  };
+
+  const handleCancelProfileEdit = () => {
+    setProfileValues(savedProfileRef.current);
+    stateRef.current = {
+      ...stateRef.current,
+      profile: savedProfileRef.current,
+    };
+    setIsSubmitted(true);
   };
 
   const handleReset = async () => {
@@ -474,7 +511,9 @@ export default function App() {
         clearedState,
         { includeParent: true, meals: MEAL_KEYS },
         () => {
+          savedProfileRef.current = INITIAL_PROFILE_VALUES;
           applyLocalState(clearedState);
+          setIsReturningUser(false);
           setCurrentStep(1);
         },
         true
@@ -567,6 +606,7 @@ export default function App() {
   };
 
   const handleGoToStep4 = () => {
+    setHistoryResetToken((prev) => prev + 1);
     setCurrentStep(4);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -574,6 +614,42 @@ export default function App() {
   const handleBackToStep3 = () => {
     setCurrentStep(3);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenProfile = () => {
+    setCurrentStep(1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenHistory = () => {
+    if (!isSubmitted) return;
+    setHistoryResetToken((prev) => prev + 1);
+    setCurrentStep(4);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartTodaysAssessment = () => {
+    const todayIso = getLocalAssessmentDateIso();
+    setIsDietarySubmitted(false);
+    setCurrentStep(2);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (user && (selectedDate !== todayIso || !hasUnsavedChanges)) {
+      void loadDateAssessment(user.uid, todayIso);
+    }
+  };
+
+  const handleSelectPastAssessmentDate = (targetDate: string) => {
+    const todayIso = getLocalAssessmentDateIso();
+    if (!isDateSelectable(targetDate, todayIso, MAX_HISTORY_LOOKBACK_DAYS)) {
+      return;
+    }
+    setIsDietarySubmitted(false);
+    setSelectedDate(targetDate);
+    setCurrentStep(2);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (user) {
+      void loadDateAssessment(user.uid, targetDate);
+    }
   };
 
   const handleDietaryContinue = async () => {
@@ -606,6 +682,7 @@ export default function App() {
       : currentStep === 2 && (isDietarySubmitted || (dateRecordExists && !hasUnsavedChanges)));
 
   const isAuthenticated = Boolean(user);
+  const canShowAppNav = isAuthenticated && !authLoading && !dataLoading && !dataLoadError;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F8F7] text-slate-900">
@@ -617,6 +694,9 @@ export default function App() {
         userEmail={user?.email ?? null}
         onSignOut={isAuthenticated ? handleSignOut : undefined}
         isSigningOut={isSigningOut}
+        onOpenProfile={canShowAppNav ? handleOpenProfile : undefined}
+        onOpenHistory={canShowAppNav ? handleOpenHistory : undefined}
+        canOpenHistory={isSubmitted}
       />
 
       <main className="flex-1 px-4 py-8 sm:px-8 sm:py-12">
@@ -777,23 +857,37 @@ export default function App() {
                         values={profileValues}
                         onEdit={handleEdit}
                         onReset={handleReset}
+                        isReturningUser={isReturningUser}
+                        onBackToHistory={handleGoToStep4}
                       />
 
                       <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="space-y-0.5">
                           <p className="text-sm font-semibold text-emerald-950">
-                            Next: Step 2 of 4 · Dietary Assessment
+                            {isReturningUser
+                              ? 'Ready to log or review your nutrition?'
+                              : 'Next: Step 2 of 4 · Dietary Assessment'}
                           </p>
                           <p className="text-xs text-slate-600">
-                            Share your usual Indian meal habits to continue.
+                            {isReturningUser
+                              ? 'Return to your Nutrition History or start an assessment for today.'
+                              : 'Share your usual Indian meal habits to continue.'}
                           </p>
                         </div>
                         <button
                           type="button"
-                          onClick={handleGoToStep2}
+                          onClick={
+                            isReturningUser
+                              ? handleStartTodaysAssessment
+                              : handleGoToStep2
+                          }
                           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
                         >
-                          <span>Continue to Dietary Assessment</span>
+                          <span>
+                            {isReturningUser
+                              ? "Start Today's Assessment"
+                              : 'Continue to Dietary Assessment'}
+                          </span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
@@ -804,6 +898,10 @@ export default function App() {
                       onChange={handleProfileValuesChange}
                       onSubmitSuccess={handleContinue}
                       isSaving={isSavingStep}
+                      onCancelEdit={
+                        isReturningUser ? handleCancelProfileEdit : undefined
+                      }
+                      submitLabel={isReturningUser ? 'Save profile' : 'Continue'}
                     />
                   )
                 ) : currentStep === 2 ? (
@@ -813,7 +911,14 @@ export default function App() {
                         values={dietaryValues}
                         selectedDate={selectedDate}
                         onEdit={handleDietaryEdit}
-                        onBackToProfile={handleBackToStep1}
+                        onBackToProfile={
+                          isReturningUser ? handleGoToStep4 : handleBackToStep1
+                        }
+                        backLabel={
+                          isReturningUser
+                            ? 'Back to Nutrition History'
+                            : 'Back to profile'
+                        }
                       />
 
                       <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -839,7 +944,12 @@ export default function App() {
                     <DietaryAssessment
                       values={dietaryValues}
                       onChange={handleDietaryChange}
-                      onBack={handleBackToStep1}
+                      onBack={
+                        isReturningUser ? handleGoToStep4 : handleBackToStep1
+                      }
+                      backLabel={
+                        isReturningUser ? 'Back to Nutrition History' : 'Back'
+                      }
                       onContinue={handleDietaryContinue}
                       isSaving={isSavingStep}
                       selectedDate={selectedDate}
@@ -893,10 +1003,31 @@ export default function App() {
                     currentDietary={dietaryValues}
                     activeAssessmentDate={selectedDate}
                     onBack={handleBackToStep3}
+                    isReturningUser={isReturningUser}
+                    onStartTodaysAssessment={handleStartTodaysAssessment}
+                    onSelectPastAssessmentDate={handleSelectPastAssessmentDate}
+                    todayRecordExists={todayRecordExists}
+                    dateRecordExists={dateRecordExists}
+                    hasUnsavedChanges={hasUnsavedChanges}
+                    resetViewToken={historyResetToken}
+                    onRecordSaved={(savedDate) => {
+                      setSaveStatus('idle');
+                      setSaveError(null);
+                      if (savedDate === selectedDate) {
+                        setHasUnsavedChanges(false);
+                        setDateRecordExists(true);
+                      }
+                      if (savedDate === getLocalAssessmentDateIso()) {
+                        setTodayRecordExists(true);
+                      }
+                    }}
                     onRecordDeleted={(deletedDate) => {
                       if (deletedDate === selectedDate) {
                         setDateRecordExists(false);
                         setIsDietarySubmitted(false);
+                      }
+                      if (deletedDate === getLocalAssessmentDateIso()) {
+                        setTodayRecordExists(false);
                       }
                     }}
                   />

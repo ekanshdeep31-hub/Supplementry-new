@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Calendar,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Loader2,
@@ -30,6 +31,7 @@ import {
   formatIsoDateReadable,
   getLocalAssessmentDateIso,
   getLocalDateOffsetIso,
+  getSaveAssessmentControlState,
   isDateSelectable,
 } from '../utils/validation';
 
@@ -51,6 +53,7 @@ interface DietaryAssessmentProps {
   onSaveAndSwitchDate?: () => void;
   onDiscardAndSwitchDate?: () => void;
   onCancelDateSwitch?: () => void;
+  backLabel?: string;
 }
 
 function createEntryId(): string {
@@ -78,6 +81,7 @@ export function DietaryAssessment({
   onSaveAndSwitchDate,
   onDiscardAndSwitchDate,
   onCancelDateSwitch,
+  backLabel = 'Back',
 }: DietaryAssessmentProps) {
   const todayIso = getLocalAssessmentDateIso();
   const minDateIso = getLocalDateOffsetIso(-MAX_HISTORY_LOOKBACK_DAYS, todayIso);
@@ -842,21 +846,47 @@ export function DietaryAssessment({
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Back</span>
+            <span>{backLabel}</span>
           </button>
 
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
-            {onSaveOnly && (
-              <button
-                type="button"
-                onClick={onSaveOnly}
-                disabled={isSaving || isDateLoading || !hasUnsavedChanges}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-700/30 bg-emerald-50 px-5 py-2.5 text-sm font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Save className="h-4 w-4" aria-hidden="true" />
-                <span>{isSaving ? 'Saving...' : `Save for ${activeDate}`}</span>
-              </button>
-            )}
+            {onSaveOnly && (() => {
+              const hasCurrentFoods = MEAL_SECTIONS.some(
+                (m) => values[m.key].length > 0
+              );
+              const saveControl = getSaveAssessmentControlState({
+                targetDate: activeDate,
+                todayIso,
+                recordExists: dateRecordExists,
+                hasUnsavedChanges,
+                hasCurrentFoods,
+                allowEmptySave: true,
+              });
+
+              if (saveControl.mode === 'saved') {
+                return (
+                  <span
+                    role="status"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-2 text-xs font-medium text-slate-600 whitespace-nowrap shrink-0"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                    <span>{isToday ? 'Saved' : `Saved (${activeDate})`}</span>
+                  </span>
+                );
+              }
+
+              return (
+                <button
+                  type="button"
+                  onClick={onSaveOnly}
+                  disabled={isSaving || isDateLoading || !hasUnsavedChanges}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-700/30 bg-emerald-50 px-5 py-2.5 text-sm font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                  <span>{isSaving ? 'Saving...' : saveControl.label}</span>
+                </button>
+              );
+            })()}
 
             <button
               type="submit"

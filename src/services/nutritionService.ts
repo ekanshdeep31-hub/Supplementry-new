@@ -1,9 +1,11 @@
 import { DietaryAssessmentState, MEAL_SECTIONS } from '../types/dietary';
-import { NutrientId } from '../types/nutrients';
+import { NUTRIENTS, NutrientId } from '../types/nutrients';
 import {
   resolveFoodPortionWeight,
   lookupFoodComposition,
 } from '../data/foodComposition';
+import { evaluateProteinReference } from './referenceService';
+import type { DailyNutritionRecord } from './userDataService';
 
 export interface NutrientCalculationResult {
   nutrientId: NutrientId;
@@ -25,6 +27,13 @@ export interface NutrientCalculationResult {
     portion: string;
     mealLabel: string;
   }[];
+}
+
+export interface HistoricalDashboardResults {
+  results: Record<NutrientId, NutrientCalculationResult>;
+  hasMissingNutrientData: boolean;
+  hasMissingProfileSnapshot: boolean;
+  isIncompleteSnapshot: boolean;
 }
 
 export function calculateNutrientIntakes(
@@ -100,4 +109,81 @@ export function calculateNutrientIntakes(
   }
 
   return results;
+}
+
+/**
+ * Builds NutritionalDashboard calculation results for a saved historical record.
+ * Strictly preserves the saved estimatedIntakes and referenceValues from the
+ * historical snapshot rather than recalculating or using current profile settings.
+ */
+export function buildHistoricalDashboardResults(
+  record: DailyNutritionRecord
+): HistoricalDashboardResults {
+  const emptyRefs = {} as Record<NutrientId, number | null>;
+  for (const nutrient of NUTRIENTS) {
+    const rawRef = record.referenceValues?.[nutrient.id];
+    emptyRefs[nutrient.id] =
+      typeof rawRef === 'number' && Number.isFinite(rawRef) ? rawRef : null;
+  }
+
+  // Extract per-food contribution & unmapped food metadata strictly from the historical record's meals
+  const mealBreakdown = calculateNutrientIntakes(record.meals, emptyRefs);
+
+  const results = {} as Record<NutrientId, NutrientCalculationResult>;
+  let hasMissingNutrientData = false;
+
+  const snapshotProteinEval = record.profileSnapshot
+    ? evaluateProteinReference(record.profileSnapshot)
+    : null;
+
+  for (const nutrient of NUTRIENTS) {
+    const nutrientId = nutrient.id;
+    const rawIntake = record.estimatedIntakes?.[nutrientId];
+    const savedIntake =
+      typeof rawIntake === 'number' && Number.isFinite(rawIntake)
+        ? rawIntake
+        : null;
+    const savedReference = emptyRefs[nutrientId];
+
+    const isIntentionalNullProteinTarget =
+      nutrientId === 'protein' &&
+      savedReference === null &&
+      (snapshotProteinEval?.status === 'unsupported' ||
+        snapshotProteinEval?.status === 'missing-weight');
+
+    if (savedIntake === null || (savedReference === null && !isIntentionalNullProteinTarget)) {
+      hasMissingNutrientData = true;
+    }
+
+    const percentageOfReference =
+      savedIntake !== null && savedReference !== null && savedReference > 0
+        ? Math.round((savedIntake / savedReference) * 100)
+        : null;
+
+    const breakdown = mealBreakdown[nutrientId];
+
+    results[nutrientId] = {
+      nutrientId,
+      estimatedIntake: savedIntake,
+      referenceValue: savedReference,
+      percentageOfReference,
+      isSupported: savedIntake !== null,
+      contributingFoods:
+        savedIntake !== null ? breakdown.contributingFoods : [],
+      unmappedFoods: breakdown.unmappedFoods,
+    };
+  }
+
+  const hasMissingProfileSnapshot =
+    !record.profileSnapshot ||
+    (!record.profileSnapshot.activityLevel &&
+      !record.profileSnapshot.sexReference);
+
+  return {
+    results,
+    hasMissingNutrientData,
+    hasMissingProfileSnapshot,
+    isIncompleteSnapshot:
+      !record.isComplete || hasMissingNutrientData || hasMissingProfileSnapshot,
+  };
 }

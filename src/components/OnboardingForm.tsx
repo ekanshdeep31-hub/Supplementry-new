@@ -15,6 +15,8 @@ interface OnboardingFormProps {
   onChange: (nextValues: UserProfileFormValues) => void;
   onSubmitSuccess: () => void;
   isSaving?: boolean;
+  onCancelEdit?: () => void;
+  submitLabel?: string;
 }
 
 export function OnboardingForm({
@@ -22,6 +24,8 @@ export function OnboardingForm({
   onChange,
   onSubmitSuccess,
   isSaving = false,
+  onCancelEdit,
+  submitLabel = 'Continue',
 }: OnboardingFormProps) {
   const [errors, setErrors] = useState<ProfileValidationErrors>({});
   const [touched, setTouched] = useState<Partial<Record<FormFieldName, boolean>>>(
@@ -230,6 +234,11 @@ export function OnboardingForm({
                 <span>{errors.age}</span>
               </p>
             )}
+            {!errors.age && Number(values.age.trim()) >= 65 && (
+              <p className="text-xs leading-relaxed text-amber-800">
+                Older adults (65+ years) are currently flagged as unsupported for automatic adult protein targets (0.83 g/kg/day).
+              </p>
+            )}
           </div>
         </div>
 
@@ -253,7 +262,7 @@ export function OnboardingForm({
             </div>
           </div>
           <p className="text-xs text-slate-500">
-            Used only to align standard daily nutrient reference ranges.
+            Used only to align standard daily nutrient reference ranges for non-pregnant, non-lactating adults (18–64 years). Pregnant or lactating individuals and adults 65+ are not currently supported for personalized protein targets.
           </p>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 pt-1">
             {SEX_REFERENCE_OPTIONS.map((option) => {
@@ -396,6 +405,9 @@ export function OnboardingForm({
                 <span>{errors.weightKg}</span>
               </p>
             )}
+            <p className="text-xs text-slate-500">
+              Used to calculate your personalized adult protein baseline (0.83 g/kg/day per ICMR-NIN 2020; does not increase with activity level alone).
+            </p>
           </div>
         </div>
       </section>
@@ -577,23 +589,35 @@ export function OnboardingForm({
           <p className="text-xs text-slate-500">
             Saved privately to your Nutritionry account
           </p>
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {isSaving ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <span>Continue</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </>
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
+            {onCancelEdit && (
+              <button
+                type="button"
+                onClick={onCancelEdit}
+                disabled={isSaving}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Cancel
+              </button>
             )}
-          </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors duration-150 hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <span>{submitLabel}</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </form>

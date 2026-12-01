@@ -177,5 +177,51 @@ export function isDateSelectable(
   return dateIso >= minIso && dateIso <= todayIso;
 }
 
+export type SaveAssessmentControlMode =
+  | 'saved'
+  | 'save-today'
+  | 'save-past'
+  | 'update-today'
+  | 'update-past'
+  | 'hidden';
 
+export interface SaveAssessmentControlResult {
+  mode: SaveAssessmentControlMode;
+  label: string;
+}
 
+export function getSaveAssessmentControlState(params: {
+  targetDate: string;
+  todayIso: string;
+  recordExists: boolean;
+  hasUnsavedChanges: boolean;
+  hasCurrentFoods: boolean;
+  allowEmptySave?: boolean;
+}): SaveAssessmentControlResult {
+  const {
+    targetDate,
+    todayIso,
+    recordExists,
+    hasUnsavedChanges,
+    hasCurrentFoods,
+    allowEmptySave = false,
+  } = params;
+  const isToday = targetDate === todayIso;
+
+  if (recordExists) {
+    if (!hasUnsavedChanges) {
+      return { mode: 'saved', label: 'Saved' };
+    }
+    return isToday
+      ? { mode: 'update-today', label: "Update Today's Assessment" }
+      : { mode: 'update-past', label: `Update Assessment (${targetDate})` };
+  }
+
+  if (!allowEmptySave && !hasCurrentFoods && !hasUnsavedChanges) {
+    return { mode: 'hidden', label: '' };
+  }
+
+  return isToday
+    ? { mode: 'save-today', label: "Save Today's Assessment" }
+    : { mode: 'save-past', label: `Save Assessment (${targetDate})` };
+}

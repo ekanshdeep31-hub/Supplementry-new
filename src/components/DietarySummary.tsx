@@ -7,6 +7,7 @@ interface DietarySummaryProps {
   onEdit: () => void;
   onBackToProfile: () => void;
   selectedDate?: string;
+  backLabel?: string;
 }
 
 export function DietarySummary({
@@ -14,6 +15,7 @@ export function DietarySummary({
   onEdit,
   onBackToProfile,
   selectedDate,
+  backLabel = 'Back to profile',
 }: DietarySummaryProps) {
   const activeDate = selectedDate ?? getLocalAssessmentDateIso();
 
@@ -85,7 +87,7 @@ export function DietarySummary({
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to profile</span>
+          <span>{backLabel}</span>
         </button>
 
         <button

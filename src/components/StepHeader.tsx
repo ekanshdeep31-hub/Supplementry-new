@@ -1,4 +1,4 @@
-import { LogOut } from 'lucide-react';
+import { Calendar, LogOut, User } from 'lucide-react';
 
 interface StepHeaderProps {
   currentStep: number;
@@ -8,6 +8,9 @@ interface StepHeaderProps {
   userEmail?: string | null;
   onSignOut?: () => void;
   isSigningOut?: boolean;
+  onOpenProfile?: () => void;
+  onOpenHistory?: () => void;
+  canOpenHistory?: boolean;
 }
 
 export function StepHeader({
@@ -18,6 +21,9 @@ export function StepHeader({
   userEmail,
   onSignOut,
   isSigningOut = false,
+  onOpenProfile,
+  onOpenHistory,
+  canOpenHistory = false,
 }: StepHeaderProps) {
   return (
     <header className="w-full border-b border-slate-200/80 bg-white/90 backdrop-blur-sm">
@@ -83,6 +89,42 @@ export function StepHeader({
                 })}
               </div>
             </div>
+          )}
+
+          {!hideStepProgress && (onOpenHistory || onOpenProfile) && (
+            <nav aria-label="Quick navigation" className="flex items-center gap-2">
+              {canOpenHistory && onOpenHistory && (
+                <button
+                  type="button"
+                  onClick={onOpenHistory}
+                  aria-current={currentStep === 4 ? 'page' : undefined}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 whitespace-nowrap cursor-pointer ${
+                    currentStep === 4
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>History</span>
+                </button>
+              )}
+
+              {onOpenProfile && (
+                <button
+                  type="button"
+                  onClick={onOpenProfile}
+                  aria-current={currentStep === 1 ? 'page' : undefined}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 whitespace-nowrap cursor-pointer ${
+                    currentStep === 1
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <User className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Profile</span>
+                </button>
+              )}
+            </nav>
           )}
 
           {userEmail && onSignOut && (

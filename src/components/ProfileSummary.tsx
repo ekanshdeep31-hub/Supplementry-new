@@ -1,24 +1,31 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   PencilLine,
   RotateCcw,
 } from 'lucide-react';
 import { UserProfileFormValues } from '../types/profile';
+import { evaluateProteinReference } from '../services/referenceService';
 
 interface ProfileSummaryProps {
   values: UserProfileFormValues;
   onEdit: () => void;
   onReset: () => void;
+  isReturningUser?: boolean;
+  onBackToHistory?: () => void;
 }
 
 export function ProfileSummary({
   values,
   onEdit,
   onReset,
+  isReturningUser = false,
+  onBackToHistory,
 }: ProfileSummaryProps) {
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const proteinEval = evaluateProteinReference(values);
 
   const displayRows: { label: string; value: string; isNumeric?: boolean }[] = [
     {
@@ -51,6 +58,14 @@ export function ProfileSummary({
     {
       label: 'Activity level',
       value: values.activityLevel || 'Not provided',
+    },
+    {
+      label: 'Protein baseline (ICMR-NIN 2020)',
+      value:
+        proteinEval.value !== null
+          ? `${proteinEval.value} g/day (${proteinEval.basisLabel})`
+          : proteinEval.basisLabel,
+      isNumeric: proteinEval.value !== null,
     },
   ];
 
@@ -143,14 +158,27 @@ export function ProfileSummary({
           </div>
         ) : (
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <button
-              type="button"
-              onClick={() => setConfirmingReset(true)}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
-            >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>Start over</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {isReturningUser && onBackToHistory && (
+                <button
+                  type="button"
+                  onClick={onBackToHistory}
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 whitespace-nowrap cursor-pointer"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  <span>Back to Nutrition History</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setConfirmingReset(true)}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>Start over</span>
+              </button>
+            </div>
 
             <button
               type="button"
