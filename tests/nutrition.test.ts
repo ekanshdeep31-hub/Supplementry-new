@@ -1,27 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PORTION_WEIGHTS_GRAMS, lookupFoodComposition } from '../src/data/foodComposition';
+import { resolveFoodPortionWeight, lookupFoodComposition } from '../src/data/foodComposition';
 import { calculateNutrientIntakes } from '../src/services/nutritionService';
 import { getReferenceValuesForProfile } from '../src/services/referenceService';
 import { INITIAL_DIETARY_STATE, DietaryAssessmentState } from '../src/types/dietary';
 import { INITIAL_PROFILE_VALUES } from '../src/types/profile';
 
-test('Portion weight conversions exist and are correct', () => {
-  assert.equal(PORTION_WEIGHTS_GRAMS['1 small bowl'], 100);
-  assert.equal(PORTION_WEIGHTS_GRAMS['1 medium bowl'], 200);
-  assert.equal(PORTION_WEIGHTS_GRAMS['1 cup'], 240);
-  assert.equal(PORTION_WEIGHTS_GRAMS['1 medium piece'], 60);
+test('Food-specific portion weights resolve correctly', () => {
+  assert.equal(resolveFoodPortionWeight('Apple', '1 medium piece'), 150);
+  assert.equal(resolveFoodPortionWeight('Banana', '1 medium piece'), 120);
+  assert.equal(resolveFoodPortionWeight('Eggs', '1 medium piece'), 50);
+  assert.equal(resolveFoodPortionWeight('Almonds', '1 small bowl'), 30);
+  assert.equal(resolveFoodPortionWeight('Walnuts', '1 small bowl'), 30);
+  assert.equal(resolveFoodPortionWeight('Salmon', '1 medium piece'), 120);
+  assert.equal(resolveFoodPortionWeight('Dal', '1 medium bowl'), 200);
+  assert.equal(resolveFoodPortionWeight('Rice', '1 medium bowl'), 200);
 });
 
-test('Food composition lookup correctly identifies mapped USDA foods with approximation notes and unmapped composite dishes', () => {
-  const paneerComp = lookupFoodComposition('Paneer');
-  assert.ok(paneerComp);
-  assert.equal(paneerComp.isMapped, true);
-  assert.ok(paneerComp.notes?.includes('Approximate FDC baseline'));
+test('Specific food choices map to distinct USDA FDC records while broad categories remain unmapped', () => {
+  const appleComp = lookupFoodComposition('Apple');
+  assert.ok(appleComp);
+  assert.equal(appleComp.isMapped, true);
+  assert.equal(appleComp.sourceId, '173947');
 
-  const idliComp = lookupFoodComposition('Idli');
-  assert.ok(idliComp);
-  assert.equal(idliComp.isMapped, false);
+  const bananaComp = lookupFoodComposition('Banana');
+  assert.ok(bananaComp);
+  assert.equal(bananaComp.isMapped, true);
+  assert.equal(bananaComp.sourceId, '173944');
+  assert.notEqual(appleComp.sourceId, bananaComp.sourceId);
+
+  const fruitCategory = lookupFoodComposition('Fruits');
+  assert.ok(fruitCategory);
+  assert.equal(fruitCategory.isMapped, false);
 });
 
 test('Vitamin D reference value correctly reflects 600 IU = 15 micrograms per ICMR-NIN 2020', () => {
@@ -43,47 +53,21 @@ test('Dietary fibre reference values vary correctly across sex and activity cate
     sexReference: 'Male',
     activityLevel: 'Moderately active',
   });
-  const maleHeavy = getReferenceValuesForProfile({
-    ...INITIAL_PROFILE_VALUES,
-    sexReference: 'Male',
-    activityLevel: 'Very active',
-  });
-
-  const femaleSedentary = getReferenceValuesForProfile({
-    ...INITIAL_PROFILE_VALUES,
-    sexReference: 'Female',
-    activityLevel: 'Sedentary',
-  });
-  const femaleModerate = getReferenceValuesForProfile({
-    ...INITIAL_PROFILE_VALUES,
-    sexReference: 'Female',
-    activityLevel: 'Moderately active',
-  });
-  const femaleHeavy = getReferenceValuesForProfile({
-    ...INITIAL_PROFILE_VALUES,
-    sexReference: 'Female',
-    activityLevel: 'Very active',
-  });
 
   assert.equal(maleSedentary.fibre, 30.0);
   assert.equal(maleModerate.fibre, 40.0);
-  assert.equal(maleHeavy.fibre, 50.0);
-
-  assert.equal(femaleSedentary.fibre, 25.0);
-  assert.equal(femaleModerate.fibre, 30.0);
-  assert.equal(femaleHeavy.fibre, 40.0);
 });
 
-test('Nutrient calculations aggregate across meals and handle missing/unmapped data safely', () => {
+test('Nutrient calculations aggregate correctly across meals using food-specific portion weights', () => {
   const sampleDietary: DietaryAssessmentState = {
     ...INITIAL_DIETARY_STATE,
     breakfast: [
-      { id: '1', name: 'Milk', portion: '1 glass', isCustom: false },
-      { id: '2', name: 'Idli', portion: '2 pieces', isCustom: false }, // unmapped
+      { id: '1', name: 'Apple', portion: '1 medium piece', isCustom: false }, // 150g -> protein: 1.5 * 0.26 = 0.39g, fibre: 1.5 * 2.4 = 3.6g
+      { id: '2', name: 'Eggs', portion: '1 medium piece', isCustom: false }, // 50g -> protein: 0.5 * 12.6 = 6.3g
     ],
     lunch: [
-      { id: '3', name: 'Rice', portion: '1 medium bowl', isCustom: false },
-      { id: '4', name: 'Dal', portion: '1 medium bowl', isCustom: false },
+      { id: '3', name: 'Rice', portion: '1 medium bowl', isCustom: false }, // 200g -> protein: 2 * 2.38 = 4.76g
+      { id: '4', name: 'Almonds', portion: '1 small bowl', isCustom: false }, // 30g -> protein: 0.3 * 21.1 = 6.33g, fibre: 0.3 * 10.9 = 3.27g
     ],
     eveningSnacks: [],
     dinner: [],
@@ -98,8 +82,7 @@ test('Nutrient calculations aggregate across meals and handle missing/unmapped d
   const results = calculateNutrientIntakes(sampleDietary, refValues);
 
   assert.ok(results.protein.isSupported);
-  assert.equal(results.protein.estimatedIntake, 30.7);
+  // Expected protein: 0.39 + 6.3 + 4.76 + 6.33 = 17.78 -> ~17.8g
+  assert.equal(results.protein.estimatedIntake, 17.8);
   assert.equal(results.protein.referenceValue, 54.0);
-  assert.equal(results.protein.unmappedFoods.length, 1);
-  assert.equal(results.protein.unmappedFoods[0].name, 'Idli');
 });

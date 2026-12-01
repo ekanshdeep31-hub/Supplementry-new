@@ -166,8 +166,8 @@ test('Screen 1 components render expected copy, required/optional fields, and pr
   assert.match(summaryHtml, /Start over/);
 });
 
-test('Screen 2 Typical Dietary Assessment includes all 4 meals, 16 Indian foods, 7 portions, and omits Daily Food Diary', () => {
-  assert.equal(SAMPLE_INDIAN_FOODS.length, 16);
+test('Screen 2 Typical Dietary Assessment includes all 4 meals, broad categories, specific food choices, 7 portions, and omits Daily Food Diary', () => {
+  assert.ok(SAMPLE_INDIAN_FOODS.length >= 16);
   assert.equal(STANDARD_PORTIONS.length, 7);
 
   const sampleDietary: DietaryAssessmentState = {

@@ -70,22 +70,56 @@ export const STANDARD_PORTIONS: StandardPortion[] = [
 ];
 
 export const SAMPLE_INDIAN_FOODS: SampleFoodItem[] = [
-  { name: 'Idli', defaultPortion: '2 pieces' },
-  { name: 'Dosa', defaultPortion: '1 medium piece' },
-  { name: 'Poha', defaultPortion: '1 medium bowl' },
-  { name: 'Upma', defaultPortion: '1 medium bowl' },
+  // Foundational & Traditional Items
   { name: 'Roti / Chapati', defaultPortion: '2 pieces' },
   { name: 'Rice', defaultPortion: '1 medium bowl' },
-  { name: 'Dal', defaultPortion: '1 medium bowl' },
   { name: 'Paneer', defaultPortion: '1 small bowl' },
   { name: 'Milk', defaultPortion: '1 glass' },
   { name: 'Curd', defaultPortion: '1 small bowl' },
   { name: 'Eggs', defaultPortion: '2 pieces' },
   { name: 'Chicken', defaultPortion: '1 medium bowl' },
-  { name: 'Fish', defaultPortion: '1 medium piece' },
-  { name: 'Vegetables', defaultPortion: '1 medium bowl' },
+  { name: 'Idli', defaultPortion: '2 pieces' },
+  { name: 'Dosa', defaultPortion: '1 medium piece' },
+  { name: 'Poha', defaultPortion: '1 medium bowl' },
+  { name: 'Upma', defaultPortion: '1 medium bowl' },
+
+  // Broad Categories (Unmapped baseline)
   { name: 'Fruits', defaultPortion: '1 medium bowl' },
+  { name: 'Vegetables', defaultPortion: '1 medium bowl' },
   { name: 'Nuts', defaultPortion: '1 small bowl' },
+  { name: 'Dal', defaultPortion: '1 medium bowl' },
+  { name: 'Fish', defaultPortion: '1 medium piece' },
+
+  // Specific Fruit Choices
+  { name: 'Apple', defaultPortion: '1 medium piece' },
+  { name: 'Banana', defaultPortion: '1 medium piece' },
+  { name: 'Orange', defaultPortion: '1 medium piece' },
+  { name: 'Papaya', defaultPortion: '1 medium bowl' },
+  { name: 'Guava', defaultPortion: '1 medium piece' },
+  { name: 'Mango', defaultPortion: '1 medium bowl' },
+
+  // Specific Vegetable Choices
+  { name: 'Spinach', defaultPortion: '1 medium bowl' },
+  { name: 'Carrot', defaultPortion: '1 small bowl' },
+  { name: 'Tomato', defaultPortion: '1 small bowl' },
+  { name: 'Broccoli', defaultPortion: '1 medium bowl' },
+  { name: 'Cauliflower', defaultPortion: '1 medium bowl' },
+
+  // Specific Nut Choices
+  { name: 'Almonds', defaultPortion: '1 small bowl' },
+  { name: 'Walnuts', defaultPortion: '1 small bowl' },
+  { name: 'Cashews', defaultPortion: '1 small bowl' },
+  { name: 'Peanuts', defaultPortion: '1 small bowl' },
+
+  // Specific Dal Choices
+  { name: 'Toor dal', defaultPortion: '1 medium bowl' },
+  { name: 'Moong dal', defaultPortion: '1 medium bowl' },
+  { name: 'Masoor dal', defaultPortion: '1 medium bowl' },
+
+  // Specific Fish Choices
+  { name: 'Salmon', defaultPortion: '1 medium piece' },
+  { name: 'Tuna', defaultPortion: '1 medium piece' },
+  { name: 'Tilapia', defaultPortion: '1 medium piece' },
 ];
 
 export const INITIAL_DIETARY_STATE: DietaryAssessmentState = {

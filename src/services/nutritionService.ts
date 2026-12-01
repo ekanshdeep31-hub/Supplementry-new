@@ -1,7 +1,7 @@
 import { DietaryAssessmentState, MEAL_SECTIONS } from '../types/dietary';
 import { NutrientId } from '../types/nutrients';
 import {
-  PORTION_WEIGHTS_GRAMS,
+  resolveFoodPortionWeight,
   lookupFoodComposition,
 } from '../data/foodComposition';
 
@@ -52,7 +52,7 @@ export function calculateNutrientIntakes(
       const entries = typicalDietary[meal.key] || [];
       for (const entry of entries) {
         const composition = lookupFoodComposition(entry.name);
-        const baseWeight = PORTION_WEIGHTS_GRAMS[entry.portion] || 150;
+        const baseWeight = resolveFoodPortionWeight(entry.name, entry.portion);
 
         if (!composition || !composition.isMapped) {
           unmappedFoods.push({
